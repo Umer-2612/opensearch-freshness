@@ -12,3 +12,14 @@ dependencies {
     testImplementation("org.opensearch:opensearch-testcontainers")
     testRuntimeOnly("org.slf4j:slf4j-simple")
 }
+
+tasks.jacocoTestCoverageVerification {
+    violationRules {
+        rule {
+            limit {
+                counter = "LINE"
+                minimum = "0.80".toBigDecimal()
+            }
+        }
+    }
+}
