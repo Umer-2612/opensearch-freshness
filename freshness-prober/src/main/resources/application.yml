@@ -1,0 +1,23 @@
+spring:
+  main:
+    banner-mode: off
+server:
+  port: 8084
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+freshness:
+  strategy: push-full
+  kafka-bootstrap: localhost:9092
+  opensearch-url: http://localhost:9200
+  duration: 120s
+  output: results/raw/probe.json
+  poll-interval-ms: 25
+  hot-sample-rate: 0.2
+  bulk-sample-rate: 0.02
+  max-pending: 2000
+  timeout-ms: 120000
+  stale-interval-ms: 200
+  stale-batch: 25
