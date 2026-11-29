@@ -21,6 +21,11 @@ ROOT = Path(__file__).resolve().parent.parent
 STRATEGIES = ("push-full", "push-partial", "pull-full", "pull-lanes")
 LOAD_TIMEOUT_S = 900
 PROBE_GRACE_S = 15
+# The four Java apps run on the host next to the Docker VM. Small heaps keep a 16 GB laptop out of
+# swap, which otherwise stalls the VM and ruins the run.
+APP_HEAP = os.environ.get("APP_HEAP", "384m")
+# A churn phase that overruns its duration by this factor means the host stalled.
+STALL_FACTOR = 1.25
 
 
 def env(name, default):
@@ -39,8 +44,8 @@ def config():
         "refresh_interval": env("REFRESH", "1s"),
         "replication": replication,
         "products": int(env("PRODUCTS", "50000")),
-        "hot_rate": float(env("HOT_RATE", "500")),
-        "bulk_rate": float(env("BULK_RATE", "2000")),
+        "hot_rate": float(env("HOT_RATE", "200")),
+        "bulk_rate": float(env("BULK_RATE", "800")),
         "zipf_exponent": float(env("ZIPF", "1.0")),
         "duration_s": int(env("DURATION", "120")),
         "query_qps": int(env("QPS", "30")),
@@ -83,7 +88,7 @@ def jar(module):
 
 
 def java(module, props, log_path):
-    args = ["java", "-Xmx1g", "-jar", jar(module)] + [f"--freshness.{k}={v}" for k, v in props.items()]
+    args = ["java", f"-Xmx{APP_HEAP}", "-jar", jar(module)] + [f"--freshness.{k}={v}" for k, v in props.items()]
     log = open(log_path, "w")
     return subprocess.Popen(args, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
 
@@ -219,7 +224,7 @@ def main():
     raw = results_dir / "raw" / run_id
     raw.mkdir(parents=True, exist_ok=True)
     os_info = wait_for(cfg["opensearch_url"])
-    print(f"[{run_id}] OpenSearch {os_info['version']['number']}, strategy {cfg['strategy']}")
+    print(f"[{run_id}] OpenSearch {os_info['version']['number']}, strategy {cfg['strategy']}", flush=True)
 
     indexer = None
     common = {"strategy": cfg["strategy"], "kafka-bootstrap": cfg["kafka_bootstrap"]}
@@ -261,8 +266,14 @@ def main():
             k6 = subprocess.Popen(cmd, cwd=ROOT, stdout=open(raw / "k6.log", "w"), stderr=subprocess.STDOUT)
         elif cfg["query_qps"] > 0:
             print("k6 not found; query latency will be recorded as not measured")
-        print(f"[{run_id}] churn + queries running for {cfg['duration_s']}s")
-        for name, proc in (("churn-simulator", churn), ("k6", k6), ("freshness-prober", prober)):
+        print(f"[{run_id}] churn + queries running for {cfg['duration_s']}s", flush=True)
+        churn_start = time.time()
+        if churn.wait() != 0:
+            sys.exit(f"churn-simulator failed, see {raw}")
+        churn_wall_s = round(time.time() - churn_start, 1)
+        if churn_wall_s > cfg["duration_s"] * STALL_FACTOR + 10:
+            sys.exit(f"churn phase took {churn_wall_s}s for a {cfg['duration_s']}s run; the host stalled, discarding")
+        for name, proc in (("k6", k6), ("freshness-prober", prober)):
             if proc and proc.wait() != 0:
                 sys.exit(f"{name} failed, see {raw}")
         after = snapshot(cfg)
@@ -284,6 +295,8 @@ def main():
         "hardware": hardware(),
         "config": {k: v for k, v in cfg.items() if not k.endswith("url") and "bootstrap" not in k},
         "catalog_load_s": load_s,
+        "churn_wall_s": churn_wall_s,
+        "app_heap": APP_HEAP,
         "produced": json.loads((raw / "churn.json").read_text()),
         "lag_ms": {"hot": probe["hot"], "bulk": probe["bulk"]},
         "stale_hits": {"checked": probe["staleChecked"], "stale": probe["staleHits"],
