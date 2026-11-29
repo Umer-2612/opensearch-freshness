@@ -4,4 +4,4 @@ plugins {
 
 rootProject.name = "opensearch-freshness"
 
-include("core", "catalog-loader", "churn-simulator")
+include("core", "catalog-loader", "churn-simulator", "push-indexer")
