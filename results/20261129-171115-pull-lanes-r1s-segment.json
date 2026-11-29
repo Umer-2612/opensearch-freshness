@@ -1,0 +1,146 @@
+{
+  "run_id": "20261129-171115-pull-lanes-r1s-segment",
+  "recorded_at": "2026-11-29T17:13:49+00:00",
+  "opensearch_version": "3.10.1",
+  "lucene_version": "10.6.0",
+  "commit": {
+    "sha": "10aeaa3122d683f667ead4501284a1288efc5c45",
+    "dirty": false
+  },
+  "hardware": {
+    "machine": "arm64",
+    "os": "Darwin 25.6.0",
+    "cpu": "Apple M5",
+    "host_memory_gb": 16.0,
+    "host_cpus": 10,
+    "docker_cpus": 10,
+    "docker_memory_gb": 7.7,
+    "other_containers": [
+      "kubeflowguard-control-plane"
+    ]
+  },
+  "config": {
+    "strategy": "pull-lanes",
+    "refresh_interval": "1s",
+    "replication": "SEGMENT",
+    "products": 50000,
+    "hot_rate": 200.0,
+    "bulk_rate": 800.0,
+    "zipf_exponent": 1.0,
+    "duration_s": 120,
+    "query_qps": 30,
+    "probe_poll_ms": 25,
+    "catalog_path": "/Users/umerkarachiwala/opensearch-freshness/data/products.jsonl"
+  },
+  "catalog_load_s": 4.1,
+  "churn_wall_s": 124.6,
+  "app_heap": "384m",
+  "produced": {
+    "bulk_sent": 95999,
+    "zipf_exponent": 1.0,
+    "hot_rate": 200.0,
+    "bulk_rate": 800.0,
+    "hot_sent": 24001
+  },
+  "lag_ms": {
+    "hot": {
+      "count": 4056,
+      "timeouts": 0,
+      "p50": 836,
+      "p90": 1480,
+      "p99": 2138,
+      "max": 2639,
+      "mean": 866.2
+    },
+    "bulk": {
+      "count": 1855,
+      "timeouts": 0,
+      "p50": 820,
+      "p90": 1419,
+      "p99": 3150,
+      "max": 3610,
+      "mean": 878.2
+    }
+  },
+  "stale_hits": {
+    "checked": 14096,
+    "stale": 3758,
+    "missing": 0,
+    "rate": 0.26660045402951194
+  },
+  "probe_search_errors": 0,
+  "query": {
+    "p50_ms": 10.97,
+    "p99_ms": 253.1,
+    "max_ms": 606.42,
+    "requests": 3601,
+    "failed_rate": 0
+  },
+  "opensearch": {
+    "process_cpu_ms": 502080,
+    "indexing_total": 0,
+    "indexing_time_ms": 0,
+    "merges_total": 35,
+    "merges_bytes": 767577770,
+    "merges_time_ms": 49267,
+    "refresh_total": 204,
+    "query_total": 389164,
+    "polling_processed": 120000,
+    "window_s": 137.4,
+    "cpu_cores_avg": 3.65,
+    "docs_written": 120000,
+    "segment_count_end": 6,
+    "polling_ingest_stats_end": {
+      "products[0]": {
+        "message_processor_stats": {
+          "total_processed_count": 145999,
+          "total_invalid_message_count": 0,
+          "total_version_conflicts_count": 0,
+          "total_failed_count": 0,
+          "total_failures_dropped_count": 0,
+          "total_processor_thread_interrupt_count": 0
+        },
+        "consumer_stats": {
+          "total_polled_count": 145999,
+          "total_consumer_error_count": 0,
+          "total_poller_message_failure_count": 0,
+          "total_poller_message_dropped_count": 0,
+          "total_duplicate_message_skipped_count": 0,
+          "lag_in_millis": 0,
+          "pointer_based_lag": 0
+        },
+        "pipeline_stats": {
+          "total_execution_count": 0,
+          "total_execution_time_in_millis": 0,
+          "total_failed_count": 0,
+          "total_dropped_count": 0
+        }
+      },
+      "products_hot[0]": {
+        "message_processor_stats": {
+          "total_processed_count": 24001,
+          "total_invalid_message_count": 0,
+          "total_version_conflicts_count": 0,
+          "total_failed_count": 0,
+          "total_failures_dropped_count": 0,
+          "total_processor_thread_interrupt_count": 0
+        },
+        "consumer_stats": {
+          "total_polled_count": 24001,
+          "total_consumer_error_count": 0,
+          "total_poller_message_failure_count": 0,
+          "total_poller_message_dropped_count": 0,
+          "total_duplicate_message_skipped_count": 0,
+          "lag_in_millis": 0,
+          "pointer_based_lag": 0
+        },
+        "pipeline_stats": {
+          "total_execution_count": 0,
+          "total_execution_time_in_millis": 0,
+          "total_failed_count": 0,
+          "total_dropped_count": 0
+        }
+      }
+    }
+  }
+}
