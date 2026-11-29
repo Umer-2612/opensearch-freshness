@@ -1,0 +1,15 @@
+spring:
+  main:
+    web-application-type: none
+    banner-mode: off
+freshness:
+  strategy: push-full
+  kafka-bootstrap: localhost:9092
+  kafka-bootstrap-for-opensearch: kafka:29092
+  opensearch-url: http://localhost:9200
+  catalog-path: data/products.jsonl
+  limit: 50000
+  reset: false
+  load: true
+  refresh-interval: 1s
+  replication: SEGMENT

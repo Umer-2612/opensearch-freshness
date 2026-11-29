@@ -1,0 +1,21 @@
+spring:
+  main:
+    banner-mode: off
+server:
+  port: 8082
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+freshness:
+  strategy: push-full
+  kafka-bootstrap: localhost:9092
+  catalog-path: data/products.jsonl
+  limit: 50000
+  hot-rate: 500
+  bulk-rate: 2000
+  zipf-exponent: 1.0
+  seed: 2612
+  duration: 120s
+  output: results/raw/churn.json
