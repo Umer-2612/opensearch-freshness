@@ -1,0 +1,15 @@
+spring:
+  main:
+    banner-mode: off
+server:
+  port: 8083
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+freshness:
+  strategy: push-full
+  kafka-bootstrap: localhost:9092
+  opensearch-url: http://localhost:9200
+  max-poll-records: 1000
