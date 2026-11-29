@@ -8,3 +8,4 @@ data/
 .venv-data/
 results/raw/
 smoke-results/
+__pycache__/
