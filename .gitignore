@@ -1,0 +1,10 @@
+.gradle/
+build/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+data/
+.venv-data/
+results/raw/
+smoke-results/
