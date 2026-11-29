@@ -1,0 +1,61 @@
+name: Smoke benchmark
+
+# A short run of every strategy on a GitHub runner. It checks that the whole pipeline works end
+# to end; the numbers come from a shared 4-vCPU runner and are not comparable to local results.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PRODUCTS: "2000"
+      DURATION: "20"
+      HOT_RATE: "100"
+      BULK_RATE: "200"
+      QPS: "10"
+      OPENSEARCH_HEAP: "-Xms1g -Xmx1g"
+      RESULTS_DIR: smoke-results
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
+      - name: Start OpenSearch and Kafka
+        run: docker compose up -d --build --wait opensearch kafka
+      - name: Download a small ESCI slice
+        run: ./scripts/download-esci.sh "$PRODUCTS"
+      - name: Build jars
+        run: ./gradlew bootJar
+      - name: Run every strategy
+        run: |
+          for s in push-full push-partial pull-full pull-lanes; do
+            RUN_ID="smoke-$s" STRATEGY="$s" python3 scripts/bench.py
+          done
+          python3 scripts/report.py
+          cat smoke-results/REPORT.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-results
+          path: smoke-results/
+          retention-days: 14
+      - name: OpenSearch logs on failure
+        if: failure()
+        run: docker compose logs opensearch --tail 200
