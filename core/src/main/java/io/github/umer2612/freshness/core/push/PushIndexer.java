@@ -5,10 +5,14 @@ import io.github.umer2612.freshness.core.Product;
 import io.github.umer2612.freshness.core.Strategy;
 import io.github.umer2612.freshness.core.opensearch.OpenSearchException;
 import io.github.umer2612.freshness.core.opensearch.OpenSearchHttp;
+import io.github.umer2612.freshness.core.trace.ChangeTracing;
+import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.context.Context;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -43,7 +47,11 @@ public final class PushIndexer implements Runnable {
   private final OpenSearchHttp client;
   private final Properties consumerProps;
   private final Listener listener;
+  private final ChangeTracing tracing;
   private volatile boolean running = true;
+
+  /** A decoded record and the trace context its producer attached. */
+  private record Traced(Product product, Context trace, String topic, long offset) {}
 
   public PushIndexer(
       Strategy strategy,
@@ -51,17 +59,27 @@ public final class PushIndexer implements Runnable {
       OpenSearchHttp client,
       int maxPollRecords,
       Listener listener) {
+    this(strategy, kafkaBootstrap, client, maxPollRecords, listener, ChangeTracing.NONE);
+  }
+
+  public PushIndexer(
+      Strategy strategy,
+      String kafkaBootstrap,
+      OpenSearchHttp client,
+      int maxPollRecords,
+      Listener listener,
+      ChangeTracing tracing) {
     if (strategy.isPull()) {
       throw new IllegalArgumentException(strategy + " does not use the push indexer");
     }
     this.strategy = strategy;
     this.client = client;
     this.listener = listener;
+    this.tracing = tracing;
     this.consumerProps = new Properties();
     consumerProps.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafkaBootstrap);
     consumerProps.put(
-        ConsumerConfig.GROUP_ID_CONFIG,
-        "push-indexer-" + strategy.name().toLowerCase(java.util.Locale.ROOT));
+        ConsumerConfig.GROUP_ID_CONFIG, "push-indexer-" + strategy.name().toLowerCase(Locale.ROOT));
     consumerProps.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
     consumerProps.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
     consumerProps.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, Integer.toString(maxPollRecords));
@@ -84,10 +102,16 @@ public final class PushIndexer implements Runnable {
         if (records.isEmpty()) {
           continue;
         }
-        List<Product> batch = new ArrayList<>(records.count());
+        long receivedMs = System.currentTimeMillis();
+        List<Traced> batch = new ArrayList<>(records.count());
         for (ConsumerRecord<String, byte[]> r : records) {
           try {
-            batch.add(IngestionMessages.decode(r.value()));
+            batch.add(
+                new Traced(
+                    IngestionMessages.decode(r.value()),
+                    tracing.extract(r.headers()),
+                    r.topic(),
+                    r.offset()));
           } catch (RuntimeException e) {
             LOG.warn(
                 "skipping undecodable message at {}-{}@{}",
@@ -98,10 +122,30 @@ public final class PushIndexer implements Runnable {
           }
         }
         if (!batch.isEmpty()) {
-          writeWithRetry(batch);
+          writeWithRetry(batch.stream().map(Traced::product).toList());
+          recordIndexSpans(batch, receivedMs, System.currentTimeMillis());
         }
         consumer.commitSync();
       }
+    }
+  }
+
+  /** One span per traced record, from the poll that returned it to the end of its bulk call. */
+  private void recordIndexSpans(List<Traced> batch, long startMs, long endMs) {
+    for (Traced t : batch) {
+      tracing.record(
+          "index change",
+          t.trace(),
+          startMs,
+          endMs,
+          Attributes.builder()
+              .put("messaging.destination.name", t.topic())
+              .put("messaging.kafka.offset", t.offset())
+              .put("product.id", t.product().productId())
+              .put("freshness.lane", t.product().lane().name().toLowerCase(Locale.ROOT))
+              .put("freshness.version", t.product().version())
+              .put("freshness.batch_size", batch.size())
+              .build());
     }
   }
 

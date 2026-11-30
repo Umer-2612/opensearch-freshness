@@ -3,6 +3,7 @@ package io.github.umer2612.freshness.pushindexer;
 import io.github.umer2612.freshness.core.Strategy;
 import io.github.umer2612.freshness.core.opensearch.OpenSearchHttp;
 import io.github.umer2612.freshness.core.push.PushIndexer;
+import io.github.umer2612.freshness.core.trace.ChangeTracing;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -34,7 +35,8 @@ class IndexerLifecycle implements SmartLifecycle {
               applied.increment(result.applied());
               stale.increment(result.stale());
               failed.increment(result.failed());
-            });
+            },
+            ChangeTracing.global());
   }
 
   @Override
