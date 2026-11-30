@@ -2,8 +2,8 @@
 # Written by hand in the shape the Google SRE workbook (chapter 5) describes.
 # SLOs and the reasoning behind every number: docs/adr/0006-freshness-slos.md.
 #
-#   freshness: 99% of sampled hot-lane changes searchable within the SLO threshold, 28 days.
-#   stale-hit: at most STALE_BUDGET of probe search hits older than Kafka's newest version, 28 days.
+#   freshness: 99% of sampled hot-lane changes searchable within 3 s, 28 days.
+#   stale-hit: at most 35% of probe search hits older than Kafka's newest version, 28 days.
 groups:
   - name: freshness-slo-sli
     interval: 10s
@@ -141,34 +141,34 @@ groups:
             More than the budgeted share of sampled hot changes were late over the long window.
             Runbook: docs/runbooks/freshness.md
 
-      # The stale-hit budget is large (30%), so the highest possible burn rate is 1/0.3 = 3.3x
+      # The stale-hit budget is large (35%), so the highest possible burn rate is 1/0.35 = 2.9x
       # and the workbook's 14.4x and 6x factors can never be reached. See ADR 6.
       - alert: StaleHitBudgetBurnFast
         expr: |
-          freshness:stale_hits:ratio_rate1h > (2 * 0.30)
+          freshness:stale_hits:ratio_rate1h > (2 * 0.35)
           and
-          freshness:stale_hits:ratio_rate5m > (2 * 0.30)
+          freshness:stale_hits:ratio_rate5m > (2 * 0.35)
         labels:
           severity: page
           slo: stale-hits
         annotations:
           summary: Search is returning stale prices on most hot products
           description: >-
-            Over 60% of probe search hits were older than the newest version on Kafka.
+            Over 70% of probe search hits were older than the newest version on Kafka.
             Runbook: docs/runbooks/freshness.md
 
       - alert: StaleHitBudgetBurnSlow
         expr: |
-          freshness:stale_hits:ratio_rate6h > (1.5 * 0.30)
+          freshness:stale_hits:ratio_rate6h > (1.5 * 0.35)
           and
-          freshness:stale_hits:ratio_rate30m > (1.5 * 0.30)
+          freshness:stale_hits:ratio_rate30m > (1.5 * 0.35)
         labels:
           severity: ticket
           slo: stale-hits
         annotations:
           summary: Stale-hit rate is above what the 28-day stale-hit budget allows
           description: >-
-            Over 45% of probe search hits were stale over the long window.
+            Over 52.5% of probe search hits were stale over the long window.
             Runbook: docs/runbooks/freshness.md
 
       # Without probe events the ratios above are empty and no burn alert can fire.

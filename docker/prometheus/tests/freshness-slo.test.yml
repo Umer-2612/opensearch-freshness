@@ -153,7 +153,7 @@ tests:
             exp_annotations:
               summary: Search is returning stale prices on most hot products
               description: >-
-                Over 60% of probe search hits were older than the newest version on Kafka.
+                Over 70% of probe search hits were older than the newest version on Kafka.
                 Runbook: docs/runbooks/freshness.md
 
   # The prober stops reporting: no ratio can be computed, so a separate alert covers it.

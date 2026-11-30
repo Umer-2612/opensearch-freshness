@@ -1,0 +1,9 @@
+window 21 min, 41636 resolved hot changes, stale-hit ratio 25.59%
+threshold  whole run  worst 5m  5m windows over 1%
+   1000 ms   22.354%   28.442%  4/4
+   1500 ms    4.277%    8.209%  4/4
+   2000 ms    1.506%    4.079%  2/4
+   2500 ms    0.634%    2.080%  1/4
+   3000 ms    0.229%    0.969%  0/4
+   4000 ms    0.000%    0.000%  0/4
+   5000 ms    0.000%    0.000%  0/4

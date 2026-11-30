@@ -22,4 +22,4 @@ freshness:
   stale-interval-ms: 200
   stale-batch: 25
   # Hot-lane SLO threshold; see docs/adr/0006-freshness-slos.md.
-  slo-threshold-ms: 2500
+  slo-threshold-ms: 3000

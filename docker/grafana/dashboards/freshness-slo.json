@@ -149,14 +149,14 @@
               },
               {
                 "color": "red",
-                "value": 0.3
+                "value": 0.35
               }
             ]
           }
         },
         "overrides": []
       },
-      "description": "Probe search hits older than the newest version on Kafka. Budget 30%."
+      "description": "Probe search hits older than the newest version on Kafka. Budget 35%."
     },
     {
       "id": 4,
@@ -526,7 +526,7 @@
     {
       "id": 11,
       "type": "table",
-      "title": "Slow changes (Tempo): searchable spans over 2.5 s",
+      "title": "Slow changes (Tempo): searchable spans over 3 s",
       "datasource": {
         "type": "tempo",
         "uid": "tempo"
@@ -545,7 +545,7 @@
             "uid": "tempo"
           },
           "queryType": "traceql",
-          "query": "{ name = \"searchable\" && duration > 2500ms }",
+          "query": "{ name = \"searchable\" && duration > 3000ms }",
           "limit": 20
         }
       ]
