@@ -1,0 +1,177 @@
+# promtool unit tests for rules/freshness-slo.yml. Run with `make rules-test`.
+# Traffic in every test is 40 sampled hot changes per second (2,400 a minute), the lab rate.
+rule_files:
+  - ../rules/freshness-slo.yml
+
+evaluation_interval: 10s
+
+tests:
+  # A healthy hour with 0.5% late changes: half the budget, no alerts.
+  - name: healthy traffic stays quiet
+    interval: 1m
+    input_series:
+      - series: 'freshness_slo_events_total{lane="hot",outcome="within"}'
+        values: '0+2388x180'
+      - series: 'freshness_slo_events_total{lane="hot",outcome="late"}'
+        values: '0+12x180'
+      - series: 'freshness_stale_checked_total'
+        values: '0+600x180'
+      - series: 'freshness_stale_hits_total'
+        values: '0+150x180'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: FreshnessBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: FreshnessBudgetBurnSlow
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: StaleHitBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: FreshnessSLINoData
+        exp_alerts: []
+    promql_expr_test:
+      - expr: round(freshness:slo_errors:ratio_rate1h, 0.0001)
+        eval_time: 3h
+        exp_samples:
+          - labels: '{}'
+            value: 0.005
+      - expr: round(freshness:stale_hits:ratio_rate5m, 0.0001)
+        eval_time: 3h
+        exp_samples:
+          - labels: '{}'
+            value: 0.25
+
+  # One clean hour, then every change is late (a stall). With only 1h of history the 6h window
+  # holds the same data as a ~1h window, so the 6x tier fires first: 6h ratio t/(60+t) passes 6%
+  # at t ~ 4 min. The 1h/5m tier at 14.4x needs t/60 > 14.4%, about 9 min.
+  - name: full stall after one clean hour pages within minutes
+    interval: 1m
+    input_series:
+      - series: 'freshness_slo_events_total{lane="hot",outcome="within"}'
+        values: '0+2400x60 144000x30'
+      - series: 'freshness_slo_events_total{lane="hot",outcome="late"}'
+        values: '0x60 2400+2400x29'
+    alert_rule_test:
+      - eval_time: 62m
+        alertname: FreshnessBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 66m
+        alertname: FreshnessBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              slo: freshness
+            exp_annotations:
+              summary: Hot-lane changes are missing the freshness SLO fast enough to page
+              description: >-
+                Sampled hot changes are taking longer than the SLO threshold to become
+                searchable. Runbook: docs/runbooks/freshness.md
+    promql_expr_test:
+      # The 5m window is already past 14.4% three minutes in; the long windows hold the page.
+      - expr: freshness:slo_errors:ratio_rate5m > bool 0.144
+        eval_time: 63m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  # Once the stall ends the 5m window empties and the page clears, although the 1h window
+  # still holds the bad minutes.
+  - name: fast burn page clears after recovery
+    interval: 1m
+    input_series:
+      - series: 'freshness_slo_events_total{lane="hot",outcome="within"}'
+        values: '0+2400x60 144000x15 146400+2400x30'
+      - series: 'freshness_slo_events_total{lane="hot",outcome="late"}'
+        values: '0x60 2400+2400x14 36000x31'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: FreshnessBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              slo: freshness
+            exp_annotations:
+              summary: Hot-lane changes are missing the freshness SLO fast enough to page
+              description: >-
+                Sampled hot changes are taking longer than the SLO threshold to become
+                searchable. Runbook: docs/runbooks/freshness.md
+      - eval_time: 105m
+        alertname: FreshnessBudgetBurnFast
+        exp_alerts: []
+
+  # 2% late for three days: 2x burn. Too slow to page, fast enough for the 3d/6h ticket.
+  - name: slow burn opens a ticket and does not page
+    interval: 10m
+    input_series:
+      - series: 'freshness_slo_events_total{lane="hot",outcome="within"}'
+        values: '0+23520x440'
+      - series: 'freshness_slo_events_total{lane="hot",outcome="late"}'
+        values: '0+480x440'
+    alert_rule_test:
+      - eval_time: 3d
+        alertname: FreshnessBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 3d
+        alertname: FreshnessBudgetBurnSlow
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              slo: freshness
+            exp_annotations:
+              summary: Hot-lane freshness is using its error budget faster than it can last 28 days
+              description: >-
+                More than the budgeted share of sampled hot changes were late over the long
+                window. Runbook: docs/runbooks/freshness.md
+    promql_expr_test:
+      # Spending at 2x for the whole window would leave -100% of the budget.
+      - expr: round(freshness:slo_error_budget:remaining_ratio28d, 0.0001)
+        eval_time: 3d
+        exp_samples:
+          - labels: '{}'
+            value: -1
+
+  # Stale hits jump from 25% to 90% of checked hits.
+  - name: stale hits page when most hits are stale
+    interval: 1m
+    input_series:
+      - series: 'freshness_stale_checked_total'
+        values: '0+600x120'
+      - series: 'freshness_stale_hits_total'
+        values: '0+150x60 9000+540x60'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: StaleHitBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 110m
+        alertname: StaleHitBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              slo: stale-hits
+            exp_annotations:
+              summary: Search is returning stale prices on most hot products
+              description: >-
+                Over 70% of probe search hits were older than the newest version on Kafka.
+                Runbook: docs/runbooks/freshness.md
+
+  # The prober stops reporting: no ratio can be computed, so a separate alert covers it.
+  - name: missing prober data opens a ticket
+    interval: 1m
+    input_series:
+      - series: 'freshness_slo_events_total{lane="hot",outcome="within"}'
+        values: '0+2400x10 24000x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: FreshnessSLINoData
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: FreshnessSLINoData
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              slo: freshness
+            exp_annotations:
+              summary: The freshness prober reports no hot-lane SLO events
+              description: The SLO cannot be evaluated. Check the freshness-prober process and Kafka.

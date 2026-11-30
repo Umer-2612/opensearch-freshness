@@ -1,0 +1,32 @@
+{
+  "verdict": "fail",
+  "reason": "burn rate 2.79x > 2.0x",
+  "within": 3899,
+  "late": 112,
+  "late_ratio": 0.02792,
+  "burn_rate": 2.792,
+  "run_id": "gate-local-r1s",
+  "config": {
+    "strategy": "push-full",
+    "refresh_interval": "1s",
+    "replication": "SEGMENT",
+    "products": 50000,
+    "hot_rate": 200.0,
+    "bulk_rate": 800.0,
+    "zipf_exponent": 1.0,
+    "duration_s": 120,
+    "query_qps": 30,
+    "probe_poll_ms": 25,
+    "catalog_path": "/Users/umerkarachiwala/opensearch-freshness-slo/data/products.jsonl"
+  },
+  "max_burn": 2.0,
+  "hot_lag_ms": {
+    "count": 4011,
+    "timeouts": 0,
+    "p50": 675,
+    "p90": 1129,
+    "p99": 5219,
+    "max": 5889,
+    "mean": 782.2
+  }
+}
