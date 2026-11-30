@@ -127,6 +127,28 @@ tests (they build the same OpenSearch image as `make up`).
 ## Results
 
 <!-- results:start -->
+### Repeated headline runs
+
+Measured on:
+
+- OpenSearch 3.10.1 (Lucene 10.6.0), Apple M5, 10 host CPUs, 16.0 GB host RAM, Docker VM 10 CPUs / 7.7 GB
+- Commits: ceaaf65
+
+Each config below ran several times in a row with the default workload. Cells show the median, with the lowest and highest run in brackets. Raw results are in `results/repeats/`.
+
+| Config | Runs | Hot lag p50 | Hot lag p99 | Stale-hit rate |
+|---|---|---|---|---|
+| push-full / 1s / segment | 3 | 653 ms (644 ms to 685 ms) | 1,548 ms (1,498 ms to 3,437 ms) | 23.59% (23.59% to 25.84%) |
+| push-partial / 1s / segment | 3 | 666 ms (657 ms to 687 ms) | 1,786 ms (1,592 ms to 2,163 ms) | 24.22% (23.58% to 24.65%) |
+| pull-full / 1s / segment | 3 | 608 ms (606 ms to 613 ms) | 1,139 ms (1,108 ms to 1,253 ms) | 22.59% (22.01% to 22.60%) |
+| pull-lanes / 1s / segment | 3 | 619 ms (577 ms to 624 ms) | 1,350 ms (1,087 ms to 1,414 ms) | 22.58% (21.60% to 22.63%) |
+| push-full / 200ms / segment | 3 | 180 ms (173 ms to 214 ms) | 495 ms (481 ms to 887 ms) | 12.31% (12.28% to 14.12%) |
+| push-partial / 200ms / segment | 3 | 184 ms (180 ms to 212 ms) | 523 ms (516 ms to 1,285 ms) | 12.64% (12.37% to 14.72%) |
+| pull-full / 200ms / segment | 3 | 164 ms (162 ms to 177 ms) | 804 ms (425 ms to 2,022 ms) | 12.74% (11.58% to 13.18%) |
+| pull-lanes / 200ms / segment | 3 | 142 ms (142 ms to 151 ms) | 303 ms (286 ms to 318 ms) | 10.16% (9.90% to 10.33%) |
+
+### All configurations, one run each
+
 Measured on:
 
 - OpenSearch 3.10.1 (Lucene 10.6.0), Apple M5, 10 host CPUs, 16.0 GB host RAM, Docker VM 10 CPUs / 7.7 GB
@@ -176,33 +198,42 @@ xychart-beta horizontal
 
 ### Reading the results
 
-Each configuration ran once, on a laptop that was also running other containers, so small
-differences are not meaningful. With that in mind:
+The repeated table is the one to read first: the four strategies at `1s` and `200ms`, three
+runs each, on 2026-11-30. The single-run table under it covers more settings (`5s` refresh and
+document replication) and the CPU, merge and query columns, but each row there is one run on a
+laptop that was also running other containers, so small differences in it are not meaningful.
+With that in mind:
 
 - Every run kept up with the offered load: about 120,000 documents written in each two-minute
   window and no probe timeouts. Lag here comes from the write path and refresh, not from a
   growing backlog.
-- The refresh interval sets the floor. With segment replication, hot-lane p50 was 780 to 1,037 ms
-  at `1s`, 144 to 337 ms at `200ms`, and 2.9 to 3.2 s at `5s`. Stale-hit rates follow the same
-  order: 10 to 20% at `200ms`, 27 to 31% at `1s`, 42 to 43% at `5s`.
-- `pull-lanes` had the lowest hot-lane tail: p99 of 284 ms at `200ms` against 1,387 to 2,174 ms
-  for the other strategies, and 2,138 ms at `1s` against 3,188 to 3,720 ms. Its bulk lane p99
-  stayed in the same range as the others, so the hot lane did not gain at the bulk lane's expense.
-  It also ran at least twice as many refreshes, since it has two indices.
-- `push-partial` was not fresher than `push-full` (p50 1,037 vs 966 ms at `1s`, 337 vs 287 ms at
-  `200ms`) and merged about the same number of bytes. That fits [ADR 4](docs/adr/0004-guarded-partial-updates.md):
-  a partial update still rewrites the whole document inside Lucene, and ESCI documents are small.
-- The pull strategies merged more bytes than the push strategies at the same refresh interval
-  (704 to 1,100 MB against 472 to 803 MB).
+- The refresh interval sets the floor. In the repeated runs, median hot-lane p50 was 608 to
+  666 ms at `1s` and 142 to 184 ms at `200ms`; the single `5s` runs were at 2.9 to 3.2 s.
+  Stale-hit rates follow the same order: medians of 10 to 13% at `200ms` and 23 to 24% at `1s`,
+  and 42 to 43% in the single `5s` runs.
+- p99 moves a lot between runs of the same config. In several configs one of the three runs had
+  a tail about two to five times the others (`push-full` at `1s`: 1,498, 1,548 and 3,437 ms), so compare medians
+  and ranges, not single values.
+- At `200ms`, `pull-lanes` had the lowest hot-lane tail in every run: p99 of 286 to 318 ms,
+  against medians of 495 to 804 ms for the other strategies. At `1s` it had no clear lead
+  (median p99 1,350 ms against 1,139 ms for `pull-full`); the single-run gap at `1s` did not
+  repeat. It also runs at least twice as many refreshes, since it has two indices.
+- `push-partial` was not fresher than `push-full` (median p50 666 vs 653 ms at `1s`, 184 vs
+  180 ms at `200ms`) and in the single runs merged about the same number of bytes. That fits
+  [ADR 4](docs/adr/0004-guarded-partial-updates.md): a partial update still rewrites the whole
+  document inside Lucene, and ESCI documents are small.
+- In the single runs, the pull strategies merged more bytes than the push strategies at the
+  same refresh interval (704 to 1,100 MB against 472 to 803 MB).
 - `pull-full` with document replication (`all_active`) had one bulk-lane p99 of 29 s while its
   hot lane looked like the other `1s` runs. One run is not enough to say why; it is not
   investigated yet.
 - The CPU and query p99 columns are not comparable between runs. The same `push-full` workload
   used 1.78 cores with segment replication and 0.43 cores with document replication, although
   nothing was replicated on one node. Two local Kubernetes clusters were running during the first
-  two runs and one during the rest (see `other_containers` in each JSON). A repeat of the four `1s` runs was attempted afterwards; its first run hit
-  a host stall (the two-minute churn phase took 205 s) and was discarded by the stall check, so
-  no repeat numbers are published.
+  two single runs and one during the rest (see `other_containers` in each JSON). One local
+  Kubernetes cluster ran throughout the repeated runs. One of the 25 repeat attempts failed when
+  the churn simulator lost its Kafka connection while the host was short on memory; it was
+  discarded and run again.
 
 ## Method
 

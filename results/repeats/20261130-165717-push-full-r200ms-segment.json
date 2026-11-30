@@ -1,0 +1,95 @@
+{
+  "run_id": "20261130-165717-push-full-r200ms-segment",
+  "recorded_at": "2026-11-30T16:59:56+00:00",
+  "opensearch_version": "3.10.1",
+  "lucene_version": "10.6.0",
+  "commit": {
+    "sha": "ceaaf6586d3646152e8044cd52f790881b130358",
+    "dirty": false
+  },
+  "hardware": {
+    "machine": "arm64",
+    "os": "Darwin 25.6.0",
+    "cpu": "Apple M5",
+    "host_memory_gb": 16.0,
+    "host_cpus": 10,
+    "docker_cpus": 10,
+    "docker_memory_gb": 7.7,
+    "other_containers": [
+      "kubeflowguard-control-plane"
+    ]
+  },
+  "config": {
+    "strategy": "push-full",
+    "refresh_interval": "200ms",
+    "replication": "SEGMENT",
+    "products": 50000,
+    "hot_rate": 200.0,
+    "bulk_rate": 800.0,
+    "zipf_exponent": 1.0,
+    "duration_s": 120,
+    "query_qps": 30,
+    "probe_poll_ms": 25,
+    "catalog_path": "/Users/umerkarachiwala/opensearch-freshness/data/products.jsonl"
+  },
+  "catalog_load_s": 8.1,
+  "churn_wall_s": 121.7,
+  "app_heap": "384m",
+  "produced": {
+    "zipf_exponent": 1.0,
+    "hot_rate": 200.0,
+    "bulk_rate": 800.0,
+    "hot_sent": 24001,
+    "bulk_sent": 96001
+  },
+  "lag_ms": {
+    "hot": {
+      "count": 4368,
+      "timeouts": 0,
+      "p50": 214,
+      "p90": 450,
+      "p99": 887,
+      "max": 1280,
+      "mean": 249.0
+    },
+    "bulk": {
+      "count": 1903,
+      "timeouts": 0,
+      "p50": 216,
+      "p90": 454,
+      "p99": 857,
+      "max": 1269,
+      "mean": 250.2
+    }
+  },
+  "stale_hits": {
+    "checked": 14585,
+    "stale": 2059,
+    "missing": 0,
+    "rate": 0.14117243743572164
+  },
+  "probe_search_errors": 0,
+  "query": {
+    "p50_ms": 2.29,
+    "p99_ms": 20.1,
+    "max_ms": 63.28,
+    "requests": 3600,
+    "failed_rate": 0
+  },
+  "opensearch": {
+    "process_cpu_ms": 100030,
+    "indexing_total": 119999,
+    "indexing_time_ms": 13496,
+    "merges_total": 52,
+    "merges_bytes": 913778655,
+    "merges_time_ms": 38487,
+    "refresh_total": 451,
+    "query_total": 8529,
+    "polling_processed": 0,
+    "window_s": 137.1,
+    "cpu_cores_avg": 0.73,
+    "docs_written": 119999,
+    "segment_count_end": 4,
+    "polling_ingest_stats_end": {}
+  }
+}
