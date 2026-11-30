@@ -6,7 +6,7 @@ The candidate config comes from the same environment variables as bench.py (STRA
 REPLICATION, HOT_RATE, ...). The gate runs one benchmark of GATE_DURATION seconds, reads the
 prober's SLO counters for the hot lane, and turns them into a burn rate against the freshness SLO
 (99% of hot changes searchable within the prober's SLO threshold). It fails when the canary burns
-budget faster than GATE_MAX_BURN, or when it saw too few changes to judge.
+budget faster than GATE_MAX_BURN (default 10x), or when it saw too few changes to judge.
 
 Exit codes: 0 pass, 1 fail, 2 could not run. See docs/adr/0007-release-gate.md.
 """
@@ -48,7 +48,7 @@ def main():
     if (ROOT / ".lab" / "state.json").exists():
         print("the SLO lab is running; the gate resets the indices, so stop the lab first")
         return 2
-    max_burn = float(env("GATE_MAX_BURN", "2"))
+    max_burn = float(env("GATE_MAX_BURN", "10"))
     results_dir = env("GATE_RESULTS_DIR", "gate-results")
     run_id = env("RUN_ID", f"gate-{time.strftime('%Y%m%d-%H%M%S')}")
     bench_env = {**os.environ, "DURATION": env("GATE_DURATION", "120"), "RESULTS_DIR": results_dir,

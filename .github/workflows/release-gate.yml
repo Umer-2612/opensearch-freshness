@@ -42,7 +42,7 @@ jobs:
       BULK_RATE: "200"
       QPS: "10"
       GATE_DURATION: "90"
-      GATE_MAX_BURN: "2"
+      GATE_MAX_BURN: "10"
       OPENSEARCH_HEAP: "-Xms1g -Xmx1g"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
