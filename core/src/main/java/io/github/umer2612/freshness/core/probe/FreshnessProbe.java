@@ -9,6 +9,8 @@ import io.github.umer2612.freshness.core.opensearch.OpenSearchException;
 import io.github.umer2612.freshness.core.opensearch.OpenSearchHttp;
 import io.github.umer2612.freshness.core.opensearch.ReadQueries;
 import io.github.umer2612.freshness.core.opensearch.ReadQueries.Visible;
+import io.github.umer2612.freshness.core.trace.ChangeTracing;
+import io.opentelemetry.context.Context;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,6 +48,7 @@ public final class FreshnessProbe {
   private final FreshnessTracker tracker;
   private final StaleHitCounter staleHits;
   private final String kafkaBootstrap;
+  private final ChangeTracing tracing;
   private final SplittableRandom random = new SplittableRandom(42);
   private volatile boolean running = true;
   private long searchErrors;
@@ -58,7 +61,8 @@ public final class FreshnessProbe {
       long staleHits,
       long staleMissing,
       Double staleHitRate,
-      long searchErrors) {}
+      long searchErrors,
+      FreshnessTracker.SloCounts hotSlo) {}
 
   public FreshnessProbe(
       Strategy strategy,
@@ -67,11 +71,25 @@ public final class FreshnessProbe {
       ProbeSettings settings,
       LongSupplier clockMs,
       FreshnessTracker.LagListener listener) {
+    this(strategy, kafkaBootstrap, client, settings, clockMs, listener, ChangeTracing.NONE);
+  }
+
+  public FreshnessProbe(
+      Strategy strategy,
+      String kafkaBootstrap,
+      OpenSearchHttp client,
+      ProbeSettings settings,
+      LongSupplier clockMs,
+      FreshnessTracker.LagListener listener,
+      ChangeTracing tracing) {
     this.strategy = strategy;
     this.kafkaBootstrap = kafkaBootstrap;
     this.client = client;
     this.settings = settings;
-    this.tracker = new FreshnessTracker(clockMs, settings.timeoutMs(), listener);
+    this.tracing = tracing;
+    this.tracker =
+        new FreshnessTracker(
+            clockMs, settings.timeoutMs(), settings.sloThresholdMs(), listener, tracing);
     this.staleHits = new StaleHitCounter(10_000);
   }
 
@@ -103,7 +121,8 @@ public final class FreshnessProbe {
         staleHits.stale(),
         staleHits.missing(),
         staleHits.rate(),
-        searchErrors);
+        searchErrors,
+        tracker.slo(Lane.HOT));
   }
 
   public void stop() {
@@ -133,7 +152,7 @@ public final class FreshnessProbe {
       partitions.forEach(consumer::position);
       while (active(deadline)) {
         for (ConsumerRecord<String, byte[]> r : consumer.poll(Duration.ofMillis(20))) {
-          onProduced(IngestionMessages.decode(r.value()));
+          onProduced(IngestionMessages.decode(r.value()), tracing.extract(r.headers()));
         }
       }
     } catch (RuntimeException e) {
@@ -146,11 +165,11 @@ public final class FreshnessProbe {
     return new LinkedHashSet<>(List.of(strategy.bulkTopic(), strategy.hotTopic()));
   }
 
-  void onProduced(Product p) {
+  void onProduced(Product p, Context trace) {
     staleHits.observeProduced(p);
     double rate = p.lane() == Lane.HOT ? settings.hotSampleRate() : settings.bulkSampleRate();
     if (tracker.pendingCount() < settings.maxPending() && random.nextDouble() < rate) {
-      tracker.track(p);
+      tracker.track(p, trace);
     }
   }
 
