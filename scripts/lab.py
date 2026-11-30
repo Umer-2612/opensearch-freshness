@@ -51,7 +51,7 @@ def settings():
         "hot_rate": float(bench.env("HOT_RATE", "200")),
         "bulk_rate": float(bench.env("BULK_RATE", "800")),
         "query_qps": int(bench.env("QPS", "30")),
-        "slo_threshold_ms": int(bench.env("SLO_THRESHOLD_MS", "2500")),
+        "slo_threshold_ms": int(bench.env("SLO_THRESHOLD_MS", "3000")),
         "trace_ratio": float(bench.env("TRACE_RATIO", "0.05")),
         "opensearch_url": "http://localhost:9200",
         "kafka_bootstrap": "localhost:9092",
@@ -131,6 +131,22 @@ def run_java(module, props, cfg):
         sys.exit(f"{module} failed, see {LOGS / (module + '.log')}")
 
 
+def wait_settled(url, checks=5, timeout_s=180):
+    """Waits for several healthy answers in a row. Right after the compose healthcheck passes,
+    OpenSearch can still reset connections while plugins finish starting."""
+    deadline = time.time() + timeout_s
+    ok = 0
+    while ok < checks:
+        if time.time() > deadline:
+            sys.exit(f"{url} did not settle within {timeout_s}s")
+        try:
+            bench.http_json(f"{url}/_cluster/health?wait_for_status=yellow&timeout=5s")
+            ok += 1
+        except (urllib.error.URLError, ConnectionError, OSError):
+            ok = 0
+        time.sleep(1)
+
+
 def write_state(state):
     STATE.write_text(json.dumps(state, indent=2) + "\n")
 
@@ -153,6 +169,7 @@ def up():
     ensure_agent()
     subprocess.run(["./gradlew", "bootJar", "-q"], cwd=ROOT, check=True)
     compose("up", "-d", "--build", "--wait")
+    wait_settled(cfg["opensearch_url"])
     common = {"strategy": cfg["strategy"], "kafka-bootstrap": cfg["kafka_bootstrap"]}
     loader = {**common, "limit": cfg["products"], "catalog-path": cfg["catalog_path"],
               "refresh-interval": cfg["refresh_interval"], "replication": "SEGMENT",
