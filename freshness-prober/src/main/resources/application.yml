@@ -21,3 +21,5 @@ freshness:
   timeout-ms: 120000
   stale-interval-ms: 200
   stale-batch: 25
+  # Hot-lane SLO threshold; see docs/adr/0006-freshness-slos.md.
+  slo-threshold-ms: 2500

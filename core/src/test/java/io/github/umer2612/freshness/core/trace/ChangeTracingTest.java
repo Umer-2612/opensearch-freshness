@@ -2,6 +2,10 @@ package io.github.umer2612.freshness.core.trace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.umer2612.freshness.core.Lane;
+import io.github.umer2612.freshness.core.Product;
+import io.github.umer2612.freshness.core.opensearch.ReadQueries.Visible;
+import io.github.umer2612.freshness.core.probe.FreshnessTracker;
 import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.Span;
@@ -14,6 +18,8 @@ import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.data.SpanData;
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.junit.jupiter.api.AfterEach;
@@ -78,5 +84,26 @@ class ChangeTracingTest {
     tracing.record("x", tracing.extract(traceparent("00")), 0, 1, Attributes.empty());
 
     assertThat(exporter.getFinishedSpanItems()).isEmpty();
+  }
+
+  @Test
+  void trackerRecordsTheSearchableSpanWhenAChangeResolves() {
+    long[] now = {2_000};
+    FreshnessTracker tracker =
+        new FreshnessTracker(
+            () -> now[0], 10_000, 1_000, FreshnessTracker.LagListener.NONE, tracing);
+    tracker.track(
+        new Product("p1", "", "", "", "", "", 100, 1, 7, 500, Lane.HOT),
+        tracing.extract(traceparent("01")));
+
+    tracker.observe(Map.of("p1", new Visible("p1", 7, 100)));
+
+    List<SpanData> spans = exporter.getFinishedSpanItems();
+    assertThat(spans).hasSize(1);
+    SpanData span = spans.getFirst();
+    assertThat(span.getName()).isEqualTo("searchable");
+    assertThat(span.getParentSpanId()).isEqualTo(PARENT_ID);
+    assertThat(span.getAttributes().get(AttributeKey.longKey("freshness.lag_ms"))).isEqualTo(1_500);
+    assertThat(span.getAttributes().get(AttributeKey.booleanKey("freshness.late"))).isTrue();
   }
 }

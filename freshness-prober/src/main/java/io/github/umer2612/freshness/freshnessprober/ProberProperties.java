@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * @param output where the JSON summary is written when the run ends
  * @param pollIntervalMs search interval for pending changes; bounds lag resolution
+ * @param sloThresholdMs hot-lane changes slower than this count against the freshness SLO
  */
 @ConfigurationProperties("freshness")
 public record ProberProperties(
@@ -20,4 +21,5 @@ public record ProberProperties(
     int maxPending,
     long timeoutMs,
     long staleIntervalMs,
-    int staleBatch) {}
+    int staleBatch,
+    long sloThresholdMs) {}

@@ -10,6 +10,8 @@ package io.github.umer2612.freshness.core.probe;
  * @param timeoutMs a change not visible after this long counts as a timeout
  * @param staleIntervalMs how often a stale-hit check runs
  * @param staleBatch products per stale-hit check
+ * @param sloThresholdMs a change that takes longer than this to become searchable counts against
+ *     the freshness SLO; must not exceed the timeout
  */
 public record ProbeSettings(
     long pollIntervalMs,
@@ -18,7 +20,8 @@ public record ProbeSettings(
     int maxPending,
     long timeoutMs,
     long staleIntervalMs,
-    int staleBatch) {
+    int staleBatch,
+    long sloThresholdMs) {
 
   public ProbeSettings {
     if (pollIntervalMs <= 0 || staleIntervalMs <= 0 || timeoutMs <= 0) {
@@ -30,6 +33,29 @@ public record ProbeSettings(
     if (maxPending <= 0 || staleBatch <= 0) {
       throw new IllegalArgumentException("maxPending and staleBatch must be positive");
     }
+    if (sloThresholdMs <= 0 || sloThresholdMs > timeoutMs) {
+      throw new IllegalArgumentException("sloThresholdMs must be within 1..timeoutMs");
+    }
+  }
+
+  /** Settings without an SLO threshold: only timeouts count as late. */
+  public ProbeSettings(
+      long pollIntervalMs,
+      double hotSampleRate,
+      double bulkSampleRate,
+      int maxPending,
+      long timeoutMs,
+      long staleIntervalMs,
+      int staleBatch) {
+    this(
+        pollIntervalMs,
+        hotSampleRate,
+        bulkSampleRate,
+        maxPending,
+        timeoutMs,
+        staleIntervalMs,
+        staleBatch,
+        timeoutMs);
   }
 
   public static ProbeSettings defaults() {

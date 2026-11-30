@@ -8,6 +8,7 @@ import io.github.umer2612.freshness.core.opensearch.OpenSearchHttp;
 import io.github.umer2612.freshness.core.probe.FreshnessProbe;
 import io.github.umer2612.freshness.core.probe.FreshnessTracker;
 import io.github.umer2612.freshness.core.probe.ProbeSettings;
+import io.github.umer2612.freshness.core.trace.ChangeTracing;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -27,6 +28,22 @@ import org.springframework.stereotype.Component;
 @Component
 class ProbeRunner implements CommandLineRunner {
   private static final Logger LOG = LoggerFactory.getLogger(ProbeRunner.class);
+
+  /**
+   * Exact histogram buckets at candidate SLO thresholds, so the fraction of changes above each one
+   * can be read from Prometheus without the error of interpolating between default buckets.
+   */
+  private static final Duration[] SLO_BUCKETS = {
+    Duration.ofMillis(500),
+    Duration.ofMillis(1_000),
+    Duration.ofMillis(1_500),
+    Duration.ofMillis(2_000),
+    Duration.ofMillis(2_500),
+    Duration.ofMillis(3_000),
+    Duration.ofMillis(4_000),
+    Duration.ofMillis(5_000)
+  };
+
   private final ProberProperties props;
   private final MeterRegistry registry;
 
@@ -45,7 +62,8 @@ class ProbeRunner implements CommandLineRunner {
             props.maxPending(),
             props.timeoutMs(),
             props.staleIntervalMs(),
-            props.staleBatch());
+            props.staleBatch(),
+            props.sloThresholdMs());
     FreshnessProbe probe =
         new FreshnessProbe(
             Strategy.parse(props.strategy()),
@@ -53,7 +71,8 @@ class ProbeRunner implements CommandLineRunner {
             new OpenSearchHttp(props.opensearchUrl()),
             settings,
             System::currentTimeMillis,
-            metricsListener());
+            metricsListener(),
+            ChangeTracing.global());
     FunctionCounter.builder("freshness.stale.checked", probe.staleHits(), s -> s.checked())
         .register(registry);
     FunctionCounter.builder("freshness.stale.hits", probe.staleHits(), s -> s.stale())
@@ -65,6 +84,8 @@ class ProbeRunner implements CommandLineRunner {
   private FreshnessTracker.LagListener metricsListener() {
     Map<Lane, Timer> timers = new EnumMap<>(Lane.class);
     Map<Lane, Counter> timeouts = new EnumMap<>(Lane.class);
+    Map<Lane, Counter> withinSlo = new EnumMap<>(Lane.class);
+    Map<Lane, Counter> late = new EnumMap<>(Lane.class);
     for (Lane lane : Lane.values()) {
       String tag = lane.name().toLowerCase(Locale.ROOT);
       timers.put(
@@ -74,8 +95,12 @@ class ProbeRunner implements CommandLineRunner {
               .publishPercentileHistogram()
               .minimumExpectedValue(Duration.ofMillis(1))
               .maximumExpectedValue(Duration.ofMinutes(2))
+              .serviceLevelObjectives(SLO_BUCKETS)
               .register(registry));
       timeouts.put(lane, registry.counter("freshness.timeouts", "lane", tag));
+      withinSlo.put(
+          lane, registry.counter("freshness.slo.events", "lane", tag, "outcome", "within"));
+      late.put(lane, registry.counter("freshness.slo.events", "lane", tag, "outcome", "late"));
     }
     return new FreshnessTracker.LagListener() {
       @Override
@@ -86,6 +111,11 @@ class ProbeRunner implements CommandLineRunner {
       @Override
       public void onTimeout(Lane lane) {
         timeouts.get(lane).increment();
+      }
+
+      @Override
+      public void onSloOutcome(Lane lane, boolean within) {
+        (within ? withinSlo : late).get(lane).increment();
       }
     };
   }
