@@ -198,14 +198,22 @@ DRILLS = {d.name: d for d in (Flood, BadConfig, Restart)}
 
 
 def slow_traces(start, end, threshold_ms, limit=3):
-    """A few searchable spans slower than the SLO threshold, with their hops."""
+    """A few searchable spans slower than the SLO threshold from the drill window, with their hops.
+
+    Tempo's time-ranged search can miss traces still held by the ingester, so this searches
+    without a range and keeps traces that started inside the window.
+    """
     q = '{ name = "searchable" && duration > %dms }' % threshold_ms
-    params = urllib.parse.urlencode({"q": q, "start": int(start), "end": int(end) + 1, "limit": limit})
+    params = urllib.parse.urlencode({"q": q, "limit": 200})
     try:
         found = bench.http_json(f"{TEMPO}/api/search?{params}").get("traces", [])
     except (urllib.error.URLError, OSError) as e:
         return {"error": str(e)}
-    return [trace_hops(t["traceID"]) for t in found[:limit]]
+    inside = [t for t in found if start <= int(t["startTimeUnixNano"]) / 1e9 <= end]
+    inside.sort(key=lambda t: int(t["startTimeUnixNano"]))
+    # Spread the picks over the window: first, middle and last slow change.
+    picks = [inside[i] for i in sorted({0, len(inside) // 2, len(inside) - 1})] if inside else []
+    return {"slow_traces_found": len(inside), "examples": [trace_hops(t["traceID"]) for t in picks[:limit]]}
 
 
 def trace_hops(trace_id):
