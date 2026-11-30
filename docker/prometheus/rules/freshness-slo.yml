@@ -1,0 +1,186 @@
+# Freshness SLOs, recording rules and multi-window, multi-burn-rate alerts.
+# Written by hand in the shape the Google SRE workbook (chapter 5) describes.
+# SLOs and the reasoning behind every number: docs/adr/0006-freshness-slos.md.
+#
+#   freshness: 99% of sampled hot-lane changes searchable within the SLO threshold, 28 days.
+#   stale-hit: at most STALE_BUDGET of probe search hits older than Kafka's newest version, 28 days.
+groups:
+  - name: freshness-slo-sli
+    interval: 10s
+    rules:
+      - record: freshness:slo_errors:ratio_rate5m
+        expr: |
+          sum(rate(freshness_slo_events_total{lane="hot",outcome="late"}[5m]))
+          /
+          sum(rate(freshness_slo_events_total{lane="hot"}[5m]))
+      - record: freshness:slo_errors:ratio_rate30m
+        expr: |
+          sum(rate(freshness_slo_events_total{lane="hot",outcome="late"}[30m]))
+          /
+          sum(rate(freshness_slo_events_total{lane="hot"}[30m]))
+      - record: freshness:slo_errors:ratio_rate1h
+        expr: |
+          sum(rate(freshness_slo_events_total{lane="hot",outcome="late"}[1h]))
+          /
+          sum(rate(freshness_slo_events_total{lane="hot"}[1h]))
+      - record: freshness:slo_errors:ratio_rate2h
+        expr: |
+          sum(rate(freshness_slo_events_total{lane="hot",outcome="late"}[2h]))
+          /
+          sum(rate(freshness_slo_events_total{lane="hot"}[2h]))
+      - record: freshness:slo_errors:ratio_rate6h
+        expr: |
+          sum(rate(freshness_slo_events_total{lane="hot",outcome="late"}[6h]))
+          /
+          sum(rate(freshness_slo_events_total{lane="hot"}[6h]))
+      - record: freshness:slo_errors:ratio_rate1d
+        expr: |
+          sum(rate(freshness_slo_events_total{lane="hot",outcome="late"}[1d]))
+          /
+          sum(rate(freshness_slo_events_total{lane="hot"}[1d]))
+      - record: freshness:slo_errors:ratio_rate3d
+        expr: |
+          sum(rate(freshness_slo_events_total{lane="hot",outcome="late"}[3d]))
+          /
+          sum(rate(freshness_slo_events_total{lane="hot"}[3d]))
+      - record: freshness:slo_errors:ratio_rate28d
+        expr: |
+          sum(rate(freshness_slo_events_total{lane="hot",outcome="late"}[28d]))
+          /
+          sum(rate(freshness_slo_events_total{lane="hot"}[28d]))
+      - record: freshness:stale_hits:ratio_rate5m
+        expr: |
+          sum(rate(freshness_stale_hits_total[5m]))
+          /
+          sum(rate(freshness_stale_checked_total[5m]))
+      - record: freshness:stale_hits:ratio_rate30m
+        expr: |
+          sum(rate(freshness_stale_hits_total[30m]))
+          /
+          sum(rate(freshness_stale_checked_total[30m]))
+      - record: freshness:stale_hits:ratio_rate1h
+        expr: |
+          sum(rate(freshness_stale_hits_total[1h]))
+          /
+          sum(rate(freshness_stale_checked_total[1h]))
+      - record: freshness:stale_hits:ratio_rate2h
+        expr: |
+          sum(rate(freshness_stale_hits_total[2h]))
+          /
+          sum(rate(freshness_stale_checked_total[2h]))
+      - record: freshness:stale_hits:ratio_rate6h
+        expr: |
+          sum(rate(freshness_stale_hits_total[6h]))
+          /
+          sum(rate(freshness_stale_checked_total[6h]))
+      - record: freshness:stale_hits:ratio_rate1d
+        expr: |
+          sum(rate(freshness_stale_hits_total[1d]))
+          /
+          sum(rate(freshness_stale_checked_total[1d]))
+      - record: freshness:stale_hits:ratio_rate3d
+        expr: |
+          sum(rate(freshness_stale_hits_total[3d]))
+          /
+          sum(rate(freshness_stale_checked_total[3d]))
+      - record: freshness:stale_hits:ratio_rate28d
+        expr: |
+          sum(rate(freshness_stale_hits_total[28d]))
+          /
+          sum(rate(freshness_stale_checked_total[28d]))
+      - record: freshness:slo_error_budget:remaining_ratio28d
+        expr: 1 - freshness:slo_errors:ratio_rate28d / 0.01
+
+  - name: freshness-slo-alerts
+    interval: 10s
+    rules:
+      # Page: budget burning at 14.4x (2% of the 28-day budget in 1h) or 6x (5% in 6h).
+      # The short window makes the alert stop soon after the burn stops.
+      - alert: FreshnessBudgetBurnFast
+        expr: |
+          (
+            freshness:slo_errors:ratio_rate1h > (14.4 * 0.01)
+            and
+            freshness:slo_errors:ratio_rate5m > (14.4 * 0.01)
+          )
+          or
+          (
+            freshness:slo_errors:ratio_rate6h > (6 * 0.01)
+            and
+            freshness:slo_errors:ratio_rate30m > (6 * 0.01)
+          )
+        labels:
+          severity: page
+          slo: freshness
+        annotations:
+          summary: Hot-lane changes are missing the freshness SLO fast enough to page
+          description: >-
+            Sampled hot changes are taking longer than the SLO threshold to become searchable.
+            Runbook: docs/runbooks/freshness.md
+
+      # Ticket: 3x over 1d (10% of the budget) or 1x over 3d (10% of the budget).
+      - alert: FreshnessBudgetBurnSlow
+        expr: |
+          (
+            freshness:slo_errors:ratio_rate1d > (3 * 0.01)
+            and
+            freshness:slo_errors:ratio_rate2h > (3 * 0.01)
+          )
+          or
+          (
+            freshness:slo_errors:ratio_rate3d > 0.01
+            and
+            freshness:slo_errors:ratio_rate6h > 0.01
+          )
+        labels:
+          severity: ticket
+          slo: freshness
+        annotations:
+          summary: Hot-lane freshness is using its error budget faster than it can last 28 days
+          description: >-
+            More than the budgeted share of sampled hot changes were late over the long window.
+            Runbook: docs/runbooks/freshness.md
+
+      # The stale-hit budget is large (30%), so the highest possible burn rate is 1/0.3 = 3.3x
+      # and the workbook's 14.4x and 6x factors can never be reached. See ADR 6.
+      - alert: StaleHitBudgetBurnFast
+        expr: |
+          freshness:stale_hits:ratio_rate1h > (2 * 0.30)
+          and
+          freshness:stale_hits:ratio_rate5m > (2 * 0.30)
+        labels:
+          severity: page
+          slo: stale-hits
+        annotations:
+          summary: Search is returning stale prices on most hot products
+          description: >-
+            Over 60% of probe search hits were older than the newest version on Kafka.
+            Runbook: docs/runbooks/freshness.md
+
+      - alert: StaleHitBudgetBurnSlow
+        expr: |
+          freshness:stale_hits:ratio_rate6h > (1.5 * 0.30)
+          and
+          freshness:stale_hits:ratio_rate30m > (1.5 * 0.30)
+        labels:
+          severity: ticket
+          slo: stale-hits
+        annotations:
+          summary: Stale-hit rate is above what the 28-day stale-hit budget allows
+          description: >-
+            Over 45% of probe search hits were stale over the long window.
+            Runbook: docs/runbooks/freshness.md
+
+      # Without probe events the ratios above are empty and no burn alert can fire.
+      - alert: FreshnessSLINoData
+        expr: |
+          absent(freshness_slo_events_total{lane="hot"})
+          or
+          sum(rate(freshness_slo_events_total{lane="hot"}[2m])) == 0
+        for: 2m
+        labels:
+          severity: ticket
+          slo: freshness
+        annotations:
+          summary: The freshness prober reports no hot-lane SLO events
+          description: The SLO cannot be evaluated. Check the freshness-prober process and Kafka.

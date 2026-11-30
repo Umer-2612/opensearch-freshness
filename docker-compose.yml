@@ -54,6 +54,7 @@ services:
       - --web.enable-lifecycle
     volumes:
       - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./docker/prometheus/rules:/etc/prometheus/rules:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -72,3 +73,48 @@ services:
       - "3000:3000"
     depends_on:
       - prometheus
+
+  # The services below run only with `--profile ops` (`make lab-up`): alerting and tracing for
+  # the SLO lab. `make up` and the benchmarks do not start them.
+  alertmanager:
+    profiles: [ops]
+    image: prom/alertmanager:v0.35.0
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+    volumes:
+      - ./docker/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9093:9093"
+
+  alert-sink:
+    profiles: [ops]
+    image: python:3.13.9-alpine
+    command: ["python3", "/app/sink.py"]
+    volumes:
+      - ./docker/alert-sink/sink.py:/app/sink.py:ro
+      - ./.lab:/data
+    ports:
+      - "9095:9095"
+
+  otel-collector:
+    profiles: [ops]
+    image: otel/opentelemetry-collector:0.164.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./docker/otel-collector/config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    depends_on:
+      - tempo
+
+  tempo:
+    profiles: [ops]
+    image: grafana/tempo:2.10.10
+    command: ["-config.file=/etc/tempo.yaml"]
+    # The image runs as uid 10001, which cannot write to a fresh volume on Docker Desktop.
+    user: "0"
+    volumes:
+      - ./docker/tempo/tempo.yaml:/etc/tempo.yaml:ro
+    ports:
+      - "3200:3200"

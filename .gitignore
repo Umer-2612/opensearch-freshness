@@ -10,3 +10,5 @@ results/raw/
 smoke-results/
 __pycache__/
 results/repeats/raw/
+.lab/
+gate-results/

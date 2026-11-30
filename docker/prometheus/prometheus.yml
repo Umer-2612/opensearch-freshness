@@ -1,9 +1,19 @@
 global:
   scrape_interval: 5s
+  evaluation_interval: 10s
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+# Alertmanager runs with the `ops` compose profile (`make lab-up`); without it Prometheus logs
+# failed notifications and carries on.
+alerting:
+  alertmanagers:
+    - static_configs: [{ targets: ["alertmanager:9093"] }]
 
 scrape_configs:
-  # The Java apps run on the host during `make bench`; Prometheus reaches them through the
-  # Docker host gateway.
+  # The Java apps run on the host during `make bench` and `make lab-up`; Prometheus reaches them
+  # through the Docker host gateway.
   - job_name: churn-simulator
     metrics_path: /actuator/prometheus
     static_configs: [{ targets: ["host.docker.internal:8082"] }]
