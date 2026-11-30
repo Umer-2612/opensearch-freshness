@@ -1,0 +1,69 @@
+name: Release gate
+
+# Runs a short canary benchmark of an ingestion config and fails if it burns the freshness error
+# budget faster than GATE_MAX_BURN. Triggered by changes to ingestion code or config, or by hand
+# with a candidate refresh interval. Runner numbers are not comparable to local results; the gate
+# only asks whether the candidate stays inside the SLO on the same runner. See docs/adr/0007.
+on:
+  pull_request:
+    paths:
+      - "core/src/main/java/**/IndexLayout.java"
+      - "core/src/main/java/**/push/**"
+      - "push-indexer/**"
+      - "docker/opensearch/**"
+      - "scripts/bench.py"
+      - "scripts/release_gate.py"
+      - ".github/workflows/release-gate.yml"
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: Candidate refresh_interval
+        default: 1s
+      strategy:
+        description: Candidate strategy (push-full, push-partial, pull-full, pull-lanes)
+        default: push-full
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      STRATEGY: ${{ inputs.strategy || 'push-full' }}
+      REFRESH: ${{ inputs.refresh || '1s' }}
+      PRODUCTS: "2000"
+      HOT_RATE: "100"
+      BULK_RATE: "200"
+      QPS: "10"
+      GATE_DURATION: "90"
+      GATE_MAX_BURN: "2"
+      OPENSEARCH_HEAP: "-Xms1g -Xmx1g"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Start OpenSearch and Kafka
+        run: docker compose up -d --build --wait opensearch kafka
+      - name: Download a small ESCI slice
+        run: ./scripts/download-esci.sh "$PRODUCTS"
+      - name: Build jars
+        run: ./gradlew bootJar
+      - name: Canary and gate
+        run: python3 scripts/release_gate.py
+      - name: Upload canary results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-gate
+          path: gate-results/
+          retention-days: 14
